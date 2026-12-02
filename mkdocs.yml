@@ -42,6 +42,7 @@ nav:
           - user_guide/pom/installation.md
           - user_guide/pom/data_browser.md
           - user_guide/pom/contextualizing_particles.md
+       - "<b>Common failure modes</b>": user_guide/failure_modes.md
        - "<b>FAQ</b>": user_guide/faq.md
 
    - "🎨 Models":

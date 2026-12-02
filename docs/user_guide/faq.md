@@ -36,7 +36,7 @@
 
     There are a few different reasons why the networks can fail. If the output is 100% horrible, it may be an error in the code or the data format. If the output is bad, but not disastrously bad, the problem is more likely in the model itself.
 
-    <b>1)</b> First of all, please inspect some of your tomograms manually. Are the features you want to segment at least somewhat visible to you, by eye? easymode was trained on non-inverted (dark features, light background — membranes are dark), Warp-reconstructed tomograms spanning a range of noise levels (half splits, raw tomograms, denoised tomograms). If your volumes are inverted or reconstructed very differently, easymode might fail.
+    <b>1)</b> First of all, please inspect some of your tomograms manually. Are the features you want to segment at least somewhat visible to you, by eye? easymode was trained on non-inverted (dark features, light background — membranes are dark), Warp-reconstructed tomograms spanning a range of noise levels (half splits, raw tomograms, and Noise2Noise, IsoNet2-like, and DeepDeWedge-like denoised tomograms). If your volumes are inverted or reconstructed very differently, easymode might fail.
 
     <b>2)</b> Input tomograms should be of a data type that the python module `mrcfile` is compatible with: `uint8`, `float32`, and `float16` work. We've seen things go wrong with less common 8-bit formats. If this is the case for you, please [let us know](https://github.com/mgflast/easymode/issues).
 
@@ -62,11 +62,11 @@
 
 ??? question "7. Should I denoise my tomograms before running easymode?"
 
-    Yes — denoising definitely helps to improve segmentation output. easymode was trained on half splits, raw volumes, and denoised (noise2noise) tomograms. Some users have found that missing-wedge-corrected tomograms (with e.g. IsoNet2) also yield better outputs, but note that such volumes were not included during training.
+    Yes — denoising definitely helps to improve segmentation output. easymode was trained on half splits, raw volumes, and denoised tomograms: Noise2Noise, IsoNet2-like, and DeepDeWedge-like volumes, made with the [general denoisers](functions/general_denoisers.md).
 
 ??? question "8. What pixel size should my tomograms be at?"
 
-    Technically it doesn't matter — easymode rescales automatically. The training collection spans data collected with a pixel size of 0.7 - 3.5 Å/px and we expect acceptable performance within this range. For tomograms that were acquired at very low magnification, e.g. > 5 Å/px, we imagine that the output quality could be worse, especially for fine grained features like actin filaments or ribosomes. 
+    Technically it doesn't matter — easymode rescales automatically. The training collection spans data collected with a pixel size of 0.675 - 4.27 Å/px and we expect acceptable performance within this range. For tomograms that were acquired at very low magnification, e.g. > 5 Å/px, we imagine that the output quality could be worse, especially for fine grained features like actin filaments or ribosomes. 
 
 ??? question "9. Can I retrain or fine-tune a model on my own data?"
 

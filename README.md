@@ -46,7 +46,7 @@ Pretrained networks are hosted on [HuggingFace](https://huggingface.co/mgflast/e
 
 ### training data
 
-All networks were trained on a dataset of over 4500 tilt series from 68+ sources, covering many prokaryotic, archaeal, and eukaryotic species, different sample preparation techniques, hardware configurations, pixel sizes, electron doses, and defocus values. Tomograms were reconstructed in multiple flavours using [WarpTools](https://warpem.github.io/), [AreTomo3](https://github.com/czimaginginstitute/AreTomo3), [cryoCARE](https://github.com/juglab/cryoCARE_pip), and [DeepDeWedge](https://github.com/MLI-lab/DeepDeWedge) at 10.0 A voxel size. See the [preprint](https://www.biorxiv.org/content/10.64898/2026.05.19.726344v1) for more details.
+All networks were trained on a dataset of 4,503 tilt series from 66 sources, covering many prokaryotic, archaeal, and eukaryotic species, different sample preparation techniques, hardware configurations, pixel sizes, electron doses, and defocus values. Tomograms were reconstructed in multiple flavours using [WarpTools](https://warpem.github.io/), [AreTomo3](https://github.com/czimaginginstitute/AreTomo3), [cryoCARE](https://github.com/juglab/cryoCARE_pip), and [DeepDeWedge](https://github.com/MLI-lab/DeepDeWedge) at 10.0 A voxel size. See the [preprint](https://www.biorxiv.org/content/10.64898/2026.05.19.726344v1) for more details.
 
 ## See our other tools
 

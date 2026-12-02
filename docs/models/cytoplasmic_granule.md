@@ -14,4 +14,4 @@ This model segments _cytoplasmic granules_ - relatively dense, roughly spherical
     Video failed to load.
   </video>
 </p>
-Example of `easymode segment cytoplasmic_granule` output overlaid on a tomogram from EMPIAR-11899 (FIB-milled D. discoideum), a dataset which was not used to train this model. Some slight erroneous activation can be seen on the cytoplasmic granules - these are currently being trained out.   
+Example of `easymode segment cytoplasmic_granule` output overlaid on a tomogram from EMPIAR-11899 (FIB-milled D. discoideum). Some slight erroneous activation can be seen on the cytoplasmic granules - these are currently being trained out.   

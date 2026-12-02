@@ -6,7 +6,7 @@ title: " "
 
 Unlike most species models, the npc (nuclear pore complex) model operates at 30 Å/px, resulting in ~27x faster inference. 
 
-The model currently fails to accurately segment NPCs when they are approximately in-plane with the tomogram. Or in other words, when the nuclear envelope is approximately in-plane with the lamella.
+Previous versions of the model did not find NPCs that are approximately in-plane with the tomogram at all, i.e. when the nuclear envelope is approximately in-plane with the lamella. The newest version (November 2026) is better able to detect NPCs in this orientation.
 
 We used dataset [EMPIAR-11943](https://www.ebi.ac.uk/empiar/EMPIAR-11943), consisting of 130 tilt series of FIB-milled D. discoideum cells in hyperosmotic stress, for validation of this model by subtomogram averaging.
 
