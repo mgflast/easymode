@@ -39,13 +39,6 @@ Easymode was trained without contrast inversion. Tomograms should show dark feat
 Left: dark features on a light background, as easymode expects. Right: inverted contrast.
 {: .subtitle }
 
-### Low contrast
-
-Segmentation quality can suffer for tomograms with low contrast, which may be due to a low dose or a thick sample. The total dose in the training data collection varied from 60 to around 150 e⁻/Å². We have seen worse output for tomograms with a low total dose (say 60 e⁻/Å²) and a wide tilt range (say −60° to +60°), where the dose per tilt is particularly low.
-
-??? note "A remark on dose"
-    In our experience, tomograms are clearest when imaged with a relatively high dose. This is also suitable for subtomogram averaging: although it is sometimes suggested otherwise, a high dose does not prohibit high-resolution reconstruction. There is more to be said on this topic, but very briefly: the higher the dose per tilt image, the earlier in a tilt series the high-frequency image components are lost, and so the fewer tilt images contribute to a high-resolution subtomogram average. That is fine, as long as the orientation of your particles is not highly biased. In fact, we would say it is advisable to spend most of your useful dose on the lowest tilts, because that is also where the effective sample thickness is lowest.
-
 ### Different reconstruction algorithms
 
 All training was done with tomograms reconstructed in Warp. These reconstructions involve CTF correction by phase flipping, direct Fourier inversion, and dose weighting. We trained on even/odd half splits and full tomograms, as well as on Noise2Noise, IsoNet2-like, and DeepDeWedge-like filtered volumes.
