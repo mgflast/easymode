@@ -13,9 +13,10 @@ def _run(cmd, capture=False, ignore_error=False):
 
 def _aretomo3_thread(tomo_list, gpu, axis=None, force_align=False):
     t_start = time.time()
-    print(f'{cfg.settings["ARETOMO3_ENV"]}')
+    # The environment command must run in the same shell as AreTomo3, or it has no effect on it.
+    env = (cfg.settings.get("ARETOMO3_ENV") or "").strip()
+    bash = shutil.which('bash')
     n_done = 0
-    subprocess.run(cfg.settings["ARETOMO3_ENV"], shell=True)
     for j, tomo in enumerate(tomo_list):
         tomo_dir = os.path.join('warp_tiltseries', 'tiltstack', os.path.splitext(os.path.basename(tomo))[0])
         vol_done = (not force_align) and len(glob.glob(os.path.join(tomo_dir, '*_Vol.mrc'))) > 0
@@ -28,9 +29,11 @@ def _aretomo3_thread(tomo_list, gpu, axis=None, force_align=False):
             cmd = f'{cfg.settings["ARETOMO3_PATH"]} -InPrefix {tomo_dir}/ -InSuffix .st -OutDir {tomo_dir}/ -CorrCTF 0 -TiltCor 1 -Cmd 1 -Serial 1 -VolZ 0 -AtBin 8 -AlignZ 0 -SplitSum 0 -OutImod 1 -Gpu {gpu}'
             if axis is not None:
                 cmd = f"{cmd} -TiltAxis {axis}"
+            if env:
+                cmd = f"{env} && {cmd}"
             try:
                 print(f'GPU {gpu}: Running AreTomo for {tomo}')
-                ret = subprocess.run(cmd, shell=True, check=True, capture_output=True, text=True)
+                ret = subprocess.run(cmd, shell=True, executable=bash, check=True, capture_output=True, text=True)
             except subprocess.CalledProcessError as e:
                 print(f'\033[91mGPU {gpu}: AreTomo failed for {tomo} (exit {e.returncode}).\033[0m')
                 print(f'cmd: {cmd}')

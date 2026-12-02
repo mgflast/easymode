@@ -38,8 +38,7 @@ def parse_settings():
             sdict = json.load(f)
     except Exception as e:
         shutil.copy(os.path.join(root, "core", "settings.txt"), settings_path)
-        parse_settings()
-        return
+        return parse_settings()
 
     # Read settings - if any parameters are missing, insert them.
     with open(os.path.join(root, "core", "settings.txt"), 'r') as f:

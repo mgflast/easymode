@@ -5,6 +5,6 @@ authors:
   - family-names: "So-Last"
     given-names: "Mart G. F."
     orcid: "https://orcid.org/0000-0002-3739-8863"
-version: 1.0.0
-date-released: 2026-05-19
+version: 1.2.7
+date-released: 2026-12-02
 url: "https://github.com/mgflast/easymode"
