@@ -103,6 +103,7 @@ def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_siz
 
     if len(gpus) == 0:
         print("\033[93m" + "warning: no GPUs detected. processing will continue, but using CPUs only!" + "\033[0m")
+        gpus = '0'   # ais segment needs a value for -gpu; with no GPU present it runs on the CPU
 
     print(f'easymode segment\n'
           f'model_path: {feature}\n'
