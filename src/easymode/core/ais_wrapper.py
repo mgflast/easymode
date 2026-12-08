@@ -89,7 +89,8 @@ def pick(data_directory, target, output_directory, threshold, spacing, size, bin
           f"\033[0m")
 
 
-def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_size=8, overwrite=False, data_format='int8', gpus=None, data_apix=None, variant=None, xla=False, **_ignored):
+def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_size=8, overwrite=False, data_format=None, gpus=None, data_apix=None, variant=None, xla=False, **_ignored):
+    # data_format: 'int8', 'uint16' or 'float32', passed on to 'ais segment --format'; None leaves it to Ais (uint16)
     import tensorflow as tf
 
     if output_directory is None:
@@ -144,6 +145,8 @@ def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_siz
         command += f' -data-apix {data_apix}'
     if xla:
         command += ' --xla'
+    if data_format is not None:
+        command += f' --format {data_format}'
 
     _run(command, echo=False)
 
