@@ -88,4 +88,4 @@
 
 ??? question "12. How much disk space will the segmentations use?"
 
-    The default output format is `int8` (one byte per voxel), for every feature, so segmented volumes will be 2x or 4x smaller than WarpTools reconstructed tomograms (depending on whether the tomograms dtype is 16- or 32-bit float). Currently, if you segment many features, that does consume a lot of disk space. After picking or after setting up the Pom app, you can delete the segmented volumes to free up storage.
+    By default, features segmented by easymode's own networks (`.h5`) are stored as `int8` (one byte per voxel) and features segmented by the networks that run in Ais (`.scnm`) as `uint16` (two bytes per voxel). Use `--format int8` to store every feature in one byte per voxel: segmented volumes are then 2x or 4x smaller than WarpTools reconstructed tomograms (depending on whether the tomograms dtype is 16- or 32-bit float). Currently, if you segment many features, that does consume a lot of disk space. After picking or after setting up the Pom app, you can delete the segmented volumes to free up storage.

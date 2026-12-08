@@ -101,7 +101,7 @@ def main():
     segment.add_argument('--overwrite', action='store_true', help='If set, overwrite existing segmentations in the output directory.')
     segment.add_argument('--tile', type=_parse_zyx, default=None, help="Inference tile size as ZxYxX (default 160x256x256). Each dim is capped at the volume size. Decrease if you run out of GPU memory.")
     segment.add_argument('--overlap', type=int, default=None, help="Overlap between neighbouring inference tiles, in voxels (default 32). Tiles stride by (tile - 2*overlap), so the overlap is reduced automatically if it is too large for the tile size.")
-    segment.add_argument('--format', type=str, choices=['float32', 'uint16', 'int8'], default='int8', help="Output format for the segmented volumes, for every feature: 'int8' (default; values 0-127, one byte per voxel), 'uint16' (values 0-255, two bytes per voxel; what the networks that run in Ais (.scnm) wrote before) or 'float32' (values 0.0-1.0, four bytes per voxel). easymode pick reads all three.")
+    segment.add_argument('--format', type=str, choices=['float32', 'uint16', 'int8'], default=None, help="Output format for the segmented volumes: 'int8' (values 0-127, one byte per voxel), 'uint16' (0-255, two bytes) or 'float32' (0.0-1.0, four bytes). If set, it applies to every feature. If not set, easymode's own networks (.h5) write int8 and the networks that run in Ais (.scnm) write uint16, as Ais does.")
     segment.add_argument('--gpu', type=str, default=None, help="Comma-separated list of GPU ids to use (leave empty to use all available devices).")
     segment.add_argument('--override-header-apix', type=float, default=None, help="Override the pixel size stored in the .mrc header (in Angstrom). Only use this if the header value is missing or wrong - if the header is correct, do not use this flag. Set to 0.0 to disallow any scaling.")
     segment.add_argument('--model', type=str, default=None, help="Path to a local .h5 model, e.g. one you trained yourself with 'easymode train'. Its .json sidecar must sit next to it.")
@@ -302,12 +302,13 @@ def main():
                 tta=args.tta,
                 batch_size=1,
                 overwrite=args.overwrite,
-                data_format=args.format,
                 gpus=args.gpu,
                 data_apix=args.override_header_apix,
                 variant=args.variant,
                 xla=args.xla,
             )
+            if args.format is not None:   # not given: each engine keeps its own default (int8 for easymode's .h5 networks, uint16 for Ais' .scnm)
+                kwargs['data_format'] = args.format
             if mode != '2d':
                 kwargs['tile_size'] = args.tile
                 kwargs['overlap'] = args.overlap
