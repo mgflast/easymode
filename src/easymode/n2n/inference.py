@@ -1,7 +1,7 @@
 import os, glob, time, multiprocessing, psutil
 import tensorflow as tf
 import gc
-import mrcfile
+import zarrfile as mrcfile
 import numpy as np
 from easymode.core.distribution import get_model, load_model
 
@@ -166,7 +166,7 @@ def dispatch(input_directory, output_directory, method='n2n', tta=1, batch_size=
 
     patterns = input_directory if isinstance(input_directory, (list, tuple)) else [input_directory]
 
-    VOLUME_EXTENSIONS = ('.mrc', '.rec')
+    VOLUME_EXTENSIONS = ('.mrc', '.rec', '.zarr')
 
     tomograms = []
     for p in patterns:
@@ -178,11 +178,11 @@ def dispatch(input_directory, output_directory, method='n2n', tta=1, batch_size=
                         entry += '.mrc'
                     if entry:
                         tomograms.append(entry)
-        elif os.path.isdir(p):
+        elif os.path.isdir(p) and not p.rstrip('/\\').endswith('.zarr'):
             for ext in VOLUME_EXTENSIONS:
                 tomograms.extend(glob.glob(os.path.join(p, '*' + ext)))
-        else:
-            tomograms.extend(glob.glob(p))
+        else:   # a glob pattern or one volume (a .zarr store is a directory, but one volume)
+            tomograms.extend(glob.glob(p.rstrip('/\\')))
 
     tomograms = [f for f in sorted(set(tomograms)) if os.path.splitext(f)[-1] in VOLUME_EXTENSIONS]
     print(f'Found {len(tomograms)} tomograms to denoise.')

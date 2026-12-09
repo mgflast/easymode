@@ -1,4 +1,4 @@
-import os, mrcfile
+import os, zarrfile as mrcfile
 from dataclasses import dataclass
 from easymode.segmentation.augmentations import *
 from easymode.segmentation.dataset import open_datasets, close_datasets

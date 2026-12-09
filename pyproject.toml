@@ -52,6 +52,7 @@ dependencies = [
     "ais-cryoet>=1.2.43",
     "pom-cryoet>=1.2.0",
     "mrcfile",
+    "zarrfile>=0.1.0",
     "numpy>=1.20,<2",
     "scipy",
     "huggingface_hub",

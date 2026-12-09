@@ -10,7 +10,7 @@ Files are joined by filename. Sample ids come from y/, so a flavour that covers 
 the set is fine. x and y must have the same shape, except that a 2D y with a 3D x is expanded
 into a slab label at load time (see train.Sample._slab)."""
 import atexit, glob, json, os, shutil, tarfile, tempfile
-import mrcfile
+import zarrfile as mrcfile
 from easymode.segmentation.normalization import NORM_GLOBAL_MAD
 
 INPUT_PREFIX = 'x_'

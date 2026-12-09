@@ -1,7 +1,7 @@
 import os, glob, time, multiprocessing, psutil
 import tensorflow as tf
 import starfile
-import mrcfile
+import zarrfile as mrcfile
 import numpy as np
 import shutil
 from easymode.core.distribution import get_model, load_model

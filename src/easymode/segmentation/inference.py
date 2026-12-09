@@ -3,9 +3,10 @@ os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'  # suppress TF C++ INFO and WARNING bef
 import tensorflow as tf
 import gc
 from tensorflow.keras import mixed_precision
-import mrcfile
+import zarrfile as mrcfile   # mrcfile's API; also reads and writes .zarr stores
 import numpy as np
 from easymode.core.distribution import get_model, load_model
+from easymode.core.volumes import SEGMENTATION_FORMATS, volume_ext, is_volume, remove_volume, is_placeholder
 from easymode.segmentation.normalization import global_stats, NORM_GLOBAL_STD, NORM_GLOBAL_MAD, NORM_LOCAL
 from skimage.transform import resize
 
@@ -16,7 +17,6 @@ DEFAULT_TILE_SIZE = (160, 256, 256)  # (Z, Y, X); capped per-axis to the volume 
 DEFAULT_OVERLAP = 32
 
 
-_PLACEHOLDER_BYTES = 8192   # the 10x10x10 claim file is ~5 kB; a real segmentation is megabytes
 _claimed_outputs = set()    # claim files THIS process wrote and has not yet overwritten with real data
 
 
@@ -31,12 +31,12 @@ def _release_output(path):
 def _drop_claimed_outputs():
     """Remove the claim files this process is still holding, on cancellation. Only its own: sibling
     jobs on other nodes segment into the same directory, and their claim files mark tomograms they
-    are still working on. The size check keeps a just-finished real segmentation safe."""
+    are still working on. The placeholder check keeps a just-finished real segmentation safe."""
     for path in list(_claimed_outputs):
         _claimed_outputs.discard(path)
         try:
-            if os.path.getsize(path) <= _PLACEHOLDER_BYTES:
-                os.remove(path)
+            if is_placeholder(path):
+                remove_volume(path)
         except OSError:
             pass
 
@@ -249,8 +249,10 @@ def save_mrc(pxd, path, data_format, voxel_size=10.0):
         pxd = pxd.astype(np.float32)
     elif data_format == 'uint16':
         pxd = (pxd * 255).astype(np.uint16)  # scaling to [0, 255] because that's what we're used to in Ais
-    elif data_format == 'int8':
+    elif data_format in ('int8', 'zarr'):    # zarr: the int8 values, in a .zarr store (path ends in .zarr)
         pxd = (pxd * 127).astype(np.int8)
+    else:
+        raise ValueError(f"Unknown segmentation format '{data_format}' - choose one of {', '.join(SEGMENTATION_FORMATS)}.")
     with mrcfile.new(path, overwrite=True) as m:
         m.set_data(pxd)
         m.voxel_size = voxel_size
@@ -272,7 +274,7 @@ def segmentation_thread(tomogram_list, model_path, feature, output_dir, gpu, bat
 
     for j, tomogram_path in enumerate(tomogram_list, 1):
         tomo_name = os.path.splitext(os.path.basename(tomogram_path))[0]
-        output_file = os.path.join(output_dir, f"{tomo_name}__{feature}.mrc")
+        output_file = os.path.join(output_dir, f"{tomo_name}__{feature}{volume_ext(data_format)}")
         wrote_temporary = False
         try:
             if os.path.exists(output_file):
@@ -299,7 +301,10 @@ def segmentation_thread(tomogram_list, model_path, feature, output_dir, gpu, bat
         except Exception as e:
             if wrote_temporary:
                 _release_output(output_file)
-                os.remove(output_file)
+                try:
+                    remove_volume(output_file)
+                except OSError:
+                    pass
             print(f"{j}/{len(tomogram_list)} (on GPU {gpu}) - {feature} - {os.path.basename(tomogram_path)} - ERROR: {e}")
 
 def collect_tomograms(patterns):
@@ -310,15 +315,17 @@ def collect_tomograms(patterns):
             with open(p) as f:
                 for line in f:
                     entry = line.strip()
-                    if entry and not entry.endswith('.mrc'):
-                        entry += '.mrc'
                     if entry:
+                        if not is_volume(entry):
+                            entry += '.mrc'
+                        if entry.endswith('.mrc') and not os.path.exists(entry) and os.path.exists(entry[:-len('.mrc')] + '.zarr'):
+                            entry = entry[:-len('.mrc')] + '.zarr'
                         tomograms.append(entry)
-        elif os.path.isdir(p):
-            tomograms.extend(glob.glob(os.path.join(p, '*.mrc')))
-        else:
-            tomograms.extend(glob.glob(p))
-    return [f for f in sorted(set(tomograms)) if os.path.splitext(f)[-1] == '.mrc']
+        elif os.path.isdir(p) and not is_volume(p):
+            tomograms.extend(glob.glob(os.path.join(p, '*.mrc')) + glob.glob(os.path.join(p, '*.zarr')))
+        else:   # a glob pattern or one volume (a .zarr store is a directory, but one volume)
+            tomograms.extend(glob.glob(p.rstrip('/\\')))
+    return [f for f in sorted(set(tomograms)) if is_volume(f)]
 
 
 def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_size=8, overwrite=False, data_format='int8', gpus=None, data_apix=None, use_depth=1.0, xy_margin=0, tile_size=None, overlap=None, model_path=None, variant=None, xla=False):

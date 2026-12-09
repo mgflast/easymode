@@ -36,14 +36,14 @@ def _flavour_path(tomo, flavour, dataset):
 
 def _volume_stats(path, key):
     if key not in _stats_cache:
-        import mrcfile
+        import zarrfile as mrcfile
         with mrcfile.mmap(path, permissive=True) as m:
             _stats_cache[key] = global_stats(m.data, method=NORM_GLOBAL_MAD)
     return _stats_cache[key]
 
 
 def _get_box(j, k, l, tomo, flavour):
-    import mrcfile
+    import zarrfile as mrcfile
     import numpy as np
     binning_xy = _ctx['binning_xy']
     BOX_Z = _ctx['BOX_Z']
@@ -92,7 +92,7 @@ def _get_box(j, k, l, tomo, flavour):
 
 
 def _get_box_save_box(j, k, l, tomo, flavour, sample_id, feature):
-    import mrcfile
+    import zarrfile as mrcfile
     import numpy as np
     apix = _ctx['apix']
 
@@ -112,7 +112,7 @@ def _get_box_save_box(j, k, l, tomo, flavour, sample_id, feature):
 
 
 def _process_particle(args):
-    import mrcfile
+    import zarrfile as mrcfile
     import numpy as np
     j, k, l, tomo, feature, particle_id = args
     apix = _ctx['apix']
@@ -132,7 +132,7 @@ def _process_particle(args):
 
 
 def extract_training_data(features, apix):
-    import glob, mrcfile
+    import glob, zarrfile as mrcfile
     import pickle
     import numpy as np
     import json

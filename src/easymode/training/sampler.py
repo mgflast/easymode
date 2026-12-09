@@ -34,7 +34,7 @@ makes this finish in minutes rather than hours.
 import glob, hashlib, os, random, shutil, time
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
-import mrcfile
+import zarrfile as mrcfile
 
 DEBUG = False
 ROOT = "/cephfs/mlast/compu_projects/easymode"

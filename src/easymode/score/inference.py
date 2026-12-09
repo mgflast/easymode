@@ -3,7 +3,7 @@ os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
 import tensorflow as tf
 import numpy as np
 import pandas as pd
-import mrcfile
+import zarrfile as mrcfile
 import starfile
 from scipy.ndimage import zoom
 from easymode.core.distribution import get_model, load_model

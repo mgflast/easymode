@@ -34,7 +34,7 @@ Optional arguments:
 --version <tag>         Which version of the model to use (see `easymode list`). Default: the feature's default model.
 --tta <int>             Test-time augmentation factor (default: 2). The model will segment multiple augmented versions of the input and average the results.
 --overwrite             If used, if output tomograms already exist in --output, they will be overwritten.
---format                Output format for the segmented volumes. Choices are 'float32', 'uint16', or 'int8' (default).
+--format                Output format for the segmented volumes. Choices are 'int8' (default), 'uint16', 'float32', or 'zarr' (int8 values in a compressed .zarr store instead of a .mrc).
 --xla                   Compile the model into optimized GPU code (XLA), as 'easymode train --xla' does. Can speed up segmentation after the first tomogram, which pays for the compilation.
 ```
 

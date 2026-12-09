@@ -122,10 +122,10 @@ def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_siz
             # .txt file with one tomogram path per line (e.g. a pom subset)
             with open(p) as fh:
                 tomograms.extend(line.strip() for line in fh if line.strip())
-        elif os.path.isdir(p):
-            tomograms.extend(glob.glob(os.path.join(p, '*.mrc')))
+        elif os.path.isdir(p) and not p.rstrip('/\\').endswith('.zarr'):
+            tomograms.extend(glob.glob(os.path.join(p, '*.mrc')) + glob.glob(os.path.join(p, '*.zarr')))
         else:
-            tomograms.extend(glob.glob(p))
+            tomograms.extend(glob.glob(p.rstrip('/\\')))
     tomograms = sorted(set(tomograms))
 
     print(f'Found {len(tomograms)} tomograms to segment.\n')
@@ -144,6 +144,7 @@ def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_siz
         command += f' -data-apix {data_apix}'
     if xla:
         command += ' --xla'
+    command += f' --format {data_format}'   # int8, uint16, float32 or zarr, as for easymode's own networks
 
     _run(command, echo=False)
 

@@ -1,4 +1,4 @@
-import os, time, glob, multiprocessing, subprocess, shutil, json, mrcfile, tifffile
+import os, time, glob, multiprocessing, subprocess, shutil, json, zarrfile as mrcfile, tifffile
 import easymode.core.config as cfg
 
 def _run(cmd, capture=False, ignore_error=False):
@@ -100,7 +100,7 @@ def find_shape(frames_path, extension):
         print(f'.eer files - shape is 4096x4096')
         return 4096, 4096
     elif extension == '.mrc':
-        import mrcfile
+        import zarrfile as mrcfile
         sample_file = glob.glob(os.path.join(frames_path, f'*{extension}'))[0]
         with mrcfile.open(sample_file, permissive=True) as mrc:
             print(f'.mrc files - shape detected as {mrc.data.shape[-2]}x{mrc.data.shape[-1]}')

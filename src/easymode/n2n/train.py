@@ -15,7 +15,7 @@ different supervision, so any tomogram-shaped weights file is loadable by the
 same `create()`.
 """
 import glob, os
-import mrcfile
+import zarrfile as mrcfile
 import numpy as np
 import tensorflow as tf
 from easymode.segmentation.augmentations import *  # noqa: F401,F403 -- np/random shim used below

@@ -1,0 +1,56 @@
+"""Volume files on disk: .mrc files and .zarr stores (directories), both read and written through zarrfile.
+
+Segmentation formats (--format), the same as in Ais:
+  'int8'     .mrc, values 0-127, one byte per voxel (MRC mode 0). The default.
+  'uint16'   .mrc, values 0-255, two bytes per voxel (MRC mode 6).
+  'float32'  .mrc, values 0.0-1.0, four bytes per voxel (MRC mode 2).
+  'zarr'     int8 values 0-127 in a compressed .zarr store (an OME-Zarr directory).
+"""
+import os
+import shutil
+
+MRC_EXT = '.mrc'
+ZARR_EXT = '.zarr'
+VOLUME_EXTENSIONS = (MRC_EXT, ZARR_EXT)
+SEGMENTATION_FORMATS = ('int8', 'uint16', 'float32', 'zarr')
+
+
+def volume_ext(data_format):
+    return ZARR_EXT if data_format == 'zarr' else MRC_EXT
+
+
+def is_volume(path):
+    return os.path.splitext(path.rstrip('/\\'))[-1] in VOLUME_EXTENSIONS
+
+
+def remove_volume(path):
+    """Delete a .mrc file or a .zarr store."""
+    if os.path.isdir(path):
+        shutil.rmtree(path)
+    else:
+        os.remove(path)
+
+
+PLACEHOLDER_BYTES = 8192        # a 10x10x10 claim .mrc is ~5 kB; a real segmentation is megabytes
+PLACEHOLDER_SHAPE = (10, 10, 10)
+
+
+def is_placeholder(path):
+    """A claim file written while a tomogram is being segmented, not a segmentation. A .mrc by its
+    size; a .zarr store by its shape, because zarr skips all-zero chunks, so an empty but real
+    segmentation can be smaller than a placeholder. A store whose header cannot be read is unfinished."""
+    if os.path.isdir(path):
+        import zarrfile
+        try:
+            with zarrfile.open(path, header_only=True) as m:
+                return (int(m.header.nz), int(m.header.ny), int(m.header.nx)) == PLACEHOLDER_SHAPE
+        except Exception:
+            return True
+    return os.path.getsize(path) <= PLACEHOLDER_BYTES
+
+
+def volume_nbytes(path):
+    """Size on disk; for a .zarr store the total of its files."""
+    if os.path.isdir(path):
+        return sum(os.path.getsize(os.path.join(root, f)) for root, _, files in os.walk(path) for f in files)
+    return os.path.getsize(path)

@@ -1,4 +1,4 @@
-import glob, os, mrcfile
+import glob, os, zarrfile as mrcfile
 import tensorflow as tf
 import pandas as pd
 import numpy as np
