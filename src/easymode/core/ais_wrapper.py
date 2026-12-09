@@ -1,5 +1,6 @@
 import subprocess, glob, os, sys, shlex, starfile
 from easymode.core.distribution import get_model, load_model
+from easymode.core.volumes import segmentation_format
 from multiprocessing import cpu_count
 
 def _run(cmd, capture=False, echo=True):
@@ -94,7 +95,7 @@ def pick(data_directory, target, output_directory, threshold, spacing, size, bin
           f"\033[0m")
 
 
-def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_size=8, overwrite=False, data_format='int8', gpus=None, data_apix=None, variant=None, xla=False, **_ignored):
+def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_size=8, overwrite=False, data_format='mrc8', gpus=None, data_apix=None, variant=None, xla=False, **_ignored):
     import tensorflow as tf
 
     if output_directory is None:
@@ -149,7 +150,7 @@ def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_siz
         command += ['-data-apix', data_apix]
     if xla:
         command += ['--xla']
-    command += ['--format', data_format]   # int8, uint16, float32 or zarr, as for easymode's own networks
+    command += ['--format', segmentation_format(data_format)]
 
     _run(command, echo=False)
 

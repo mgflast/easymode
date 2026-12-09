@@ -6,7 +6,7 @@ from tensorflow.keras import mixed_precision
 import zarrfile as mrcfile   # mrcfile's API; also reads and writes .zarr stores
 import numpy as np
 from easymode.core.distribution import get_model, load_model
-from easymode.core.volumes import SEGMENTATION_FORMATS, volume_ext, is_volume, remove_volume, is_placeholder
+from easymode.core.volumes import segmentation_format, volume_ext, is_volume, remove_volume, is_placeholder
 from easymode.segmentation.normalization import global_stats, NORM_GLOBAL_STD, NORM_GLOBAL_MAD, NORM_LOCAL
 from skimage.transform import resize
 
@@ -245,14 +245,10 @@ def segment_tomogram(model, tomogram_path, tta=1, batch_size=2, model_apix=10.0,
 
 
 def save_mrc(pxd, path, data_format, voxel_size=10.0):
-    if data_format == 'float32':
-        pxd = pxd.astype(np.float32)
-    elif data_format == 'uint16':
-        pxd = (pxd * 255).astype(np.uint16)  # scaling to [0, 255] because that's what we're used to in Ais
-    elif data_format in ('int8', 'zarr'):    # zarr: the int8 values, in a .zarr store (path ends in .zarr)
+    if segmentation_format(data_format).endswith('8'):
         pxd = (pxd * 127).astype(np.int8)
     else:
-        raise ValueError(f"Unknown segmentation format '{data_format}' - choose one of {', '.join(SEGMENTATION_FORMATS)}.")
+        pxd = pxd.astype(np.float32)
     with mrcfile.new(path, overwrite=True) as m:
         m.set_data(pxd)
         m.voxel_size = voxel_size
@@ -328,7 +324,7 @@ def collect_tomograms(patterns):
     return [f for f in sorted(set(tomograms)) if is_volume(f)]
 
 
-def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_size=8, overwrite=False, data_format='int8', gpus=None, data_apix=None, use_depth=1.0, xy_margin=0, tile_size=None, overlap=None, model_path=None, variant=None, xla=False):
+def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_size=8, overwrite=False, data_format='mrc8', gpus=None, data_apix=None, use_depth=1.0, xy_margin=0, tile_size=None, overlap=None, model_path=None, variant=None, xla=False):
     if tile_size is None:
         tile_size = DEFAULT_TILE_SIZE
     if overlap is None:

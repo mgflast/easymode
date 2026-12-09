@@ -1,10 +1,10 @@
 """Volume files on disk: .mrc files and .zarr stores (directories), both read and written through zarrfile.
 
 Segmentation formats (--format), the same as in Ais:
-  'int8'     .mrc, values 0-127, one byte per voxel (MRC mode 0). The default.
-  'uint16'   .mrc, values 0-255, two bytes per voxel (MRC mode 6).
-  'float32'  .mrc, values 0.0-1.0, four bytes per voxel (MRC mode 2).
-  'zarr'     int8 values 0-127 in a compressed .zarr store (an OME-Zarr directory).
+  'mrc8'    .mrc, int8 values 0-127 (MRC mode 0). The default.
+  'mrc32'   .mrc, float32 values 0.0-1.0.
+  'zarr8'   .zarr store (OME-Zarr directory), int8 values 0-127.
+  'zarr32'  .zarr store, float32 values 0.0-1.0.
 """
 import os
 import shutil
@@ -12,11 +12,20 @@ import shutil
 MRC_EXT = '.mrc'
 ZARR_EXT = '.zarr'
 VOLUME_EXTENSIONS = (MRC_EXT, ZARR_EXT)
-SEGMENTATION_FORMATS = ('int8', 'uint16', 'float32', 'zarr')
+SEGMENTATION_FORMATS = ('mrc8', 'mrc32', 'zarr8', 'zarr32')
+_FORMAT_ALIASES = {'int8': 'mrc8', 'uint16': 'mrc8', 'float32': 'mrc32', 'zarr': 'zarr8'}
+
+
+def segmentation_format(name):
+    """The format for a --format value; raises ValueError for an unknown one."""
+    fmt = _FORMAT_ALIASES.get(name, name)
+    if fmt not in SEGMENTATION_FORMATS:
+        raise ValueError(f"Unknown segmentation format '{name}' - choose one of {', '.join(SEGMENTATION_FORMATS)}.")
+    return fmt
 
 
 def volume_ext(data_format):
-    return ZARR_EXT if data_format == 'zarr' else MRC_EXT
+    return ZARR_EXT if segmentation_format(data_format).startswith('zarr') else MRC_EXT
 
 
 def is_volume(path):

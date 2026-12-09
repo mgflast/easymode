@@ -88,4 +88,4 @@
 
 ??? question "12. How much disk space will the segmentations use?"
 
-    The default output format is `int8` (one byte per voxel), so segmented volumes will be 2x or 4x smaller than WarpTools reconstructed tomograms (depending on whether the tomograms dtype is 16- or 32-bit float). Currently, if you segment many features, that does consume a lot of disk space. With `--format zarr` the segmentations are stored compressed, in `.zarr` stores instead of `.mrc` files. After picking or after setting up the Pom app, you can delete the segmented volumes to free up storage.
+    The default output format is `mrc8` (one byte per voxel), so segmented volumes will be 2x or 4x smaller than WarpTools reconstructed tomograms (depending on whether the tomograms dtype is 16- or 32-bit float). Currently, if you segment many features, that does consume a lot of disk space. With `--format zarr8` the segmentations are stored compressed, in `.zarr` stores instead of `.mrc` files. After picking or after setting up the Pom app, you can delete the segmented volumes to free up storage.
