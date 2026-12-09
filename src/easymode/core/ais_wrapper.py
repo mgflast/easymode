@@ -1,4 +1,4 @@
-import subprocess, glob, os, shlex, starfile
+import subprocess, glob, os, sys, shlex, starfile
 from easymode.core.distribution import get_model, load_model
 from multiprocessing import cpu_count
 
@@ -12,7 +12,7 @@ def _run(cmd, capture=False, echo=True):
     ret = subprocess.run(cmd, capture_output=capture, text=True if capture else None)
     if ret.returncode != 0:
         print(f'\033[91merror running {shown}\033[0m')
-        exit()
+        sys.exit(ret.returncode)   # pass on ais' exit status (e.g. 1 when tomograms failed), so job scripts see the failure
     return ret.stdout
 
 def pick(data_directory, target, output_directory, threshold, spacing, size, binning=2, tomostar=True, filament=False, per_filament_star_file=False, filament_length=500, centroid=False, min_particles=0, rotation_per_sample=0.0, subset=None):
@@ -141,7 +141,7 @@ def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_siz
     model_path, _ = get_model(feature, _2d=True, variant=variant)
     if model_path is None:
         print(f'Could not find model for {feature}! Exiting.')
-        exit()
+        sys.exit(1)
 
     command = ['ais', 'segment', '-m', model_path, '-d', *patterns, '-ou', output_directory, '-tta', tta, '-p', 1,
                '--overwrite', 1 if overwrite else 0, '-gpu', gpus]

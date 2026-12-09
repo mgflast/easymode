@@ -176,6 +176,8 @@ def dispatch(input_directory, output_directory, method='n2n', tta=1, batch_size=
                     entry = line.strip()
                     if entry and not entry.endswith(VOLUME_EXTENSIONS):
                         entry += '.mrc'
+                        if not os.path.exists(entry) and os.path.exists(entry[:-len('.mrc')] + '.zarr'):
+                            entry = entry[:-len('.mrc')] + '.zarr'   # a list of names, where the tomogram is a .zarr
                     if entry:
                         tomograms.append(entry)
         elif os.path.isdir(p) and not p.rstrip('/\\').endswith('.zarr'):

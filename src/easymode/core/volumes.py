@@ -23,9 +23,16 @@ def is_volume(path):
     return os.path.splitext(path.rstrip('/\\'))[-1] in VOLUME_EXTENSIONS
 
 
+_ZARR_DIR_MARKERS = ('.zgroup', '.zarray', '.zattrs', 'zarr.json')
+
+
 def remove_volume(path):
-    """Delete a .mrc file or a .zarr store."""
-    if os.path.isdir(path):
+    """Delete a .mrc file or a .zarr store. A directory is only deleted if it is empty or a zarr
+    store; anything else raises OSError, so a directory of other data is never removed."""
+    if os.path.isdir(path) and not os.path.islink(path):
+        entries = os.listdir(path)
+        if entries and not any(m in entries for m in _ZARR_DIR_MARKERS):
+            raise OSError(f"not removing {path}: it is a directory that is not a zarr store")
         shutil.rmtree(path)
     else:
         os.remove(path)
