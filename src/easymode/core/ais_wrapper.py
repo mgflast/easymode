@@ -1,13 +1,17 @@
-import subprocess, glob, os, starfile
+import subprocess, glob, os, shlex, starfile
 from easymode.core.distribution import get_model, load_model
 from multiprocessing import cpu_count
 
 def _run(cmd, capture=False, echo=True):
+    """cmd is a list of arguments, run without a shell, so paths with spaces need no quoting.
+    Glob patterns are passed on as they are: ais expands them itself."""
+    cmd = [os.path.expanduser(str(c)) for c in cmd]   # '~/...' was expanded by the shell before
+    shown = ' '.join(shlex.quote(c) for c in cmd)
     if echo:
-        print(f'\033[42m{cmd}\033[0m\n')
-    ret = subprocess.run(cmd, shell=True, capture_output=capture, text=True if capture else None)
+        print(f'\033[42m{shown}\033[0m\n')
+    ret = subprocess.run(cmd, capture_output=capture, text=True if capture else None)
     if ret.returncode != 0:
-        print(f'\033[91merror running {cmd}\033[0m')
+        print(f'\033[91merror running {shown}\033[0m')
         exit()
     return ret.stdout
 
@@ -32,13 +36,14 @@ def pick(data_directory, target, output_directory, threshold, spacing, size, bin
           f'rotation_per_sample: {rotation_per_sample} degrees\n'
           f'centroid: {centroid}\n')
 
-    command = f'ais pick -t {target} -d {data_directory} -ou {output_directory} -threshold {threshold} -spacing {spacing} -size {size} -b {binning} -p {min(cpu_count(), 32)} -min-particles {min_particles}'
+    command = ['ais', 'pick', '-t', target, '-d', data_directory, '-ou', output_directory, '-threshold', threshold,
+               '-spacing', spacing, '-size', size, '-b', binning, '-p', min(cpu_count(), 32), '-min-particles', min_particles]
     if filament:
-        command += f' -filament -length {filament_length} --twist {rotation_per_sample}'
+        command += ['-filament', '-length', filament_length, '--twist', rotation_per_sample]
     if centroid:
-        command += ' -centroid'
+        command += ['-centroid']
     if subset:
-        command += f' --subset {subset}'
+        command += ['--subset', subset]
     _run(command)
 
     if tomostar:  # rename the rlnMicrograph name to account for the Warp(Tools) .tomostar / _10.00Apx.mrc discrepancy
@@ -138,13 +143,13 @@ def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_siz
         print(f'Could not find model for {feature}! Exiting.')
         exit()
 
-    data_arg = " ".join(patterns)
-    command = f'ais segment -m {model_path} -d {data_arg} -ou {output_directory} -tta {tta} -p 1 --overwrite {"1" if overwrite else "0"} -gpu {gpus}'
+    command = ['ais', 'segment', '-m', model_path, '-d', *patterns, '-ou', output_directory, '-tta', tta, '-p', 1,
+               '--overwrite', 1 if overwrite else 0, '-gpu', gpus]
     if data_apix is not None:
-        command += f' -data-apix {data_apix}'
+        command += ['-data-apix', data_apix]
     if xla:
-        command += ' --xla'
-    command += f' --format {data_format}'   # int8, uint16, float32 or zarr, as for easymode's own networks
+        command += ['--xla']
+    command += ['--format', data_format]   # int8, uint16, float32 or zarr, as for easymode's own networks
 
     _run(command, echo=False)
 
