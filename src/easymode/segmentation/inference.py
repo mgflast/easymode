@@ -1,4 +1,4 @@
-import os, sys, glob, time, atexit, signal, multiprocessing, psutil
+import os, sys, glob, time, signal, multiprocessing, psutil
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'  # suppress TF C++ INFO and WARNING before import
 import tensorflow as tf
 import gc
@@ -62,11 +62,42 @@ def _drop_claimed_outputs():
             pass
 
 
+def _exit_on_sigterm(signum, frame):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)   # Slurm and the parent both send one; the second must not cut the cleanup short
+    sys.exit(1)
+
+
 def _install_claim_cleanup():
     try:   # scancel / terminate(): SystemExit, so segmentation_thread's finally drops the claims
-        signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+        signal.signal(signal.SIGTERM, _exit_on_sigterm)
     except (ValueError, OSError):
         pass
+
+
+def _join_workers(processes, grace=60):
+    """Wait for the worker processes. On SIGTERM (scancel) pass it on and give the workers time to
+    drop their claims before exiting: Slurm kills the rest of the job step once this process is gone."""
+    def stop(signum, frame):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        for p in processes:
+            if p.is_alive():
+                p.terminate()
+        deadline = time.time() + grace
+        for p in processes:
+            p.join(timeout=max(0.0, deadline - time.time()))
+        for p in processes:
+            if p.is_alive():
+                p.kill()
+        sys.stdout.flush()
+        os._exit(128 + signum)
+
+    previous = signal.signal(signal.SIGTERM, stop)
+    try:
+        for p in processes:
+            while p.is_alive():   # a timeout, so the handler also gets to run on Windows
+                p.join(timeout=1)
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 def _max_overlap(tile):
@@ -467,8 +498,7 @@ def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_siz
         time.sleep(2)
 
     try:
-        for p in processes:
-            p.join()
+        _join_workers(processes)
     except KeyboardInterrupt:
         for p in processes:
             p.terminate()
