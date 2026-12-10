@@ -42,8 +42,7 @@ def _drop_claimed_outputs():
 
 
 def _install_claim_cleanup():
-    atexit.register(_drop_claimed_outputs)
-    try:   # terminate() / scancel would otherwise skip atexit and leak the claim file
+    try:   # scancel / terminate(): SystemExit, so segmentation_thread's finally drops the claims
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     except (ValueError, OSError):
         pass
@@ -149,6 +148,8 @@ def segment_tomogram(model, tomogram_path, tta=1, batch_size=2, model_apix=10.0,
 
     # load tomo & read pixel size
     with mrcfile.open(tomogram_path, permissive=True) as m:
+        if m.data is None:
+            raise ValueError('could not read the volume data (truncated file?)')
         volume = m.data.astype(np.float32)
         volume_apix = m.voxel_size.x
         oj, ok, ol = volume.shape
@@ -246,16 +247,29 @@ def segment_tomogram(model, tomogram_path, tta=1, batch_size=2, model_apix=10.0,
 
 def save_mrc(pxd, path, data_format, voxel_size=10.0):
     if segmentation_format(data_format).endswith('8'):
-        pxd = (pxd * 127).astype(np.int8)
+        pxd = np.clip(np.rint(pxd * 127), 0, 127).astype(np.int8)
     else:
         pxd = pxd.astype(np.float32)
     with mrcfile.new(path, overwrite=True) as m:
         m.set_data(pxd)
         m.voxel_size = voxel_size
 
-def segmentation_thread(tomogram_list, model_path, feature, output_dir, gpu, batch_size, tta, overwrite, data_format, model_apix, model_apix_z=None, input_apix=None, use_depth=1.0, xy_margin=0, tile_size=None, overlap=None, normalization=NORM_GLOBAL_STD, xla=False):
-    os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu)
+def segmentation_thread(*args, **kwargs):
     _install_claim_cleanup()
+    try:
+        sys.stdout.reconfigure(line_buffering=True)   # progress shows up live under sbatch
+    except (AttributeError, ValueError):
+        pass
+    try:
+        failures = _segment_tomograms(*args, **kwargs)
+    finally:
+        _drop_claimed_outputs()
+    if failures:
+        sys.exit(1)
+
+
+def _segment_tomograms(tomogram_list, model_path, feature, output_dir, gpu, batch_size, tta, overwrite, data_format, model_apix, model_apix_z=None, input_apix=None, use_depth=1.0, xy_margin=0, tile_size=None, overlap=None, normalization=NORM_GLOBAL_STD, xla=False):
+    os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu)
 
     for device in tf.config.list_physical_devices('GPU'):
         tf.config.experimental.set_memory_growth(device, True)
@@ -267,6 +281,7 @@ def segmentation_thread(tomogram_list, model_path, feature, output_dir, gpu, bat
 
     process_start_time = psutil.Process().create_time()
     print(f'GPU {gpu} - starting inference.')
+    failures = 0
 
     for j, tomogram_path in enumerate(tomogram_list, 1):
         tomo_name = os.path.splitext(os.path.basename(tomogram_path))[0]
@@ -301,7 +316,9 @@ def segmentation_thread(tomogram_list, model_path, feature, output_dir, gpu, bat
                     remove_volume(output_file)
                 except OSError:
                     pass
+            failures += 1
             print(f"{j}/{len(tomogram_list)} (on GPU {gpu}) - {feature} - {os.path.basename(tomogram_path)} - ERROR: {e}")
+    return failures
 
 def collect_tomograms(patterns):
     tomograms = []
@@ -332,10 +349,10 @@ def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_siz
 
     if any(t < 1 for t in tile_size):
         print(f'Tile size {tuple(tile_size)} must be positive in every dimension! Exiting.')
-        return
+        sys.exit(1)
     if overlap < 0:
         print(f'Overlap {overlap} cannot be negative! Exiting.')
-        return
+        sys.exit(1)
 
     capped = min(_max_overlap(t) for t in tile_size)
     if overlap > capped:
@@ -385,13 +402,13 @@ def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_siz
         model_path, metadata = get_model(feature, variant=variant)
         if model_path is None:
             print(f'Could not find model for {feature}! Exiting.')
-            return
+            sys.exit(1)
     else:
         from easymode.core.distribution import read_local_metadata
         metadata = read_local_metadata(os.path.splitext(model_path)[0] + '.json')
         if metadata is None:
             print(f'No metadata found at {os.path.splitext(model_path)[0]}.json - a model needs its .json sidecar. Exiting.')
-            return
+            sys.exit(1)
     model_apix = metadata.get("apix", 10.0)
     model_apix_z = metadata.get("apix_z", None)  # None means isotropic
     model_norm = metadata.get("normalization", NORM_GLOBAL_STD)  # untagged/old models -> legacy std
@@ -445,6 +462,10 @@ def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_siz
         # each worker drops its own claim files (_drop_claimed_outputs); the small files left in
         # this directory by sibling jobs on other nodes are tomograms they are still segmenting.
         return
+
+    if any(p.exitcode != 0 for p in processes):
+        print(f'\033[91mSegmentation finished, but some tomograms failed (see the errors above); their outputs were removed, so a rerun will retry them.\033[0m')
+        sys.exit(1)
 
     print()
     print(f'\033[92mSegmentation finished!\033[0m')

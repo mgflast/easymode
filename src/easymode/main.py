@@ -2,6 +2,7 @@ import argparse
 import easymode.core.config as cfg
 from easymode.core.volumes import segmentation_format
 import os
+import sys
 
 
 def _parse_zyx(s):
@@ -287,6 +288,7 @@ def main():
         from easymode.core.distribution import get_engine
         from easymode.core.ais_wrapper import dispatch_segment as dispatch_segment_2d
         from easymode.segmentation.inference import dispatch_segment as dispatch_segment_3d
+        failed = []
         for feature in features:
             if args.model is not None:
                 mode = '3d'   # a local 2D model is a .scnm, owned by Ais
@@ -294,6 +296,7 @@ def main():
                 mode = get_engine(feature, args.variant)
             if mode is None:
                 print(f"No {args.variant + ' ' if args.variant else ''}model available for '{feature}' - run 'easymode list' to see what is available.")
+                failed.append(feature)
                 continue
             dispatch = dispatch_segment_2d if mode == '2d' else dispatch_segment_3d
             kwargs = dict(
@@ -313,7 +316,13 @@ def main():
                 kwargs['tile_size'] = args.tile
                 kwargs['overlap'] = args.overlap
                 kwargs['model_path'] = args.model
-            dispatch(**kwargs)
+            try:   # a failed feature exits non-zero, but the other features still run
+                dispatch(**kwargs)
+            except SystemExit as e:
+                if e.code not in (0, None):
+                    failed.append(feature)
+        if failed:
+            sys.exit(1)
     elif args.command == 'report':
         from easymode.core.reporting import report
         report(volume_path=args.tomogram,
