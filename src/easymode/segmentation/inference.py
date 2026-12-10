@@ -6,7 +6,7 @@ from tensorflow.keras import mixed_precision
 import zarrfile as mrcfile   # mrcfile's API; also reads and writes .zarr stores
 import numpy as np
 from easymode.core.distribution import get_model, load_model
-from easymode.core.volumes import segmentation_format, volume_ext, is_volume, remove_volume, is_placeholder
+from easymode.core.volumes import segmentation_format, volume_ext, is_volume, remove_volume, is_placeholder, PLACEHOLDER_SHAPE
 from easymode.segmentation.normalization import global_stats, NORM_GLOBAL_STD, NORM_GLOBAL_MAD, NORM_LOCAL
 from skimage.transform import resize
 
@@ -20,12 +20,33 @@ DEFAULT_OVERLAP = 32
 _claimed_outputs = set()    # claim files THIS process wrote and has not yet overwritten with real data
 
 
-def _claim_output(path):
+def _claim_output(path, overwrite=False):
+    """Write the placeholder that marks a tomogram as taken. Without overwrite it is created
+    exclusively (O_EXCL for a .mrc file, mkdir for a .zarr store), so of two jobs that reach the
+    same tomogram at once only one gets it."""
+    if not overwrite:
+        try:
+            if path.endswith('.zarr'):
+                os.mkdir(path)
+            else:
+                open(path, 'xb').close()
+        except FileExistsError:
+            return False
     _claimed_outputs.add(path)
+    with mrcfile.new(path, overwrite=True) as m:
+        m.set_data(-1.0 * np.ones(PLACEHOLDER_SHAPE, dtype=np.float32))
+        m.voxel_size = 10.0
+    return True
 
 
-def _release_output(path):
+def _release_output(path, remove=False):
+    """remove=True on failure: delete the placeholder (or partial output) so a rerun retries it."""
     _claimed_outputs.discard(path)
+    if remove:
+        try:
+            remove_volume(path)
+        except OSError:
+            pass
 
 
 def _drop_claimed_outputs():
@@ -286,19 +307,18 @@ def _segment_tomograms(tomogram_list, model_path, feature, output_dir, gpu, batc
     for j, tomogram_path in enumerate(tomogram_list, 1):
         tomo_name = os.path.splitext(os.path.basename(tomogram_path))[0]
         output_file = os.path.join(output_dir, f"{tomo_name}__{feature}{volume_ext(data_format)}")
-        wrote_temporary = False
+        if os.path.exists(output_file) and (not overwrite or os.path.getmtime(output_file) > process_start_time):
+            continue   # done, or taken by another job (with overwrite: written during this run)
         try:
-            if os.path.exists(output_file):
-                temp_file_write_time = os.path.getmtime(output_file)
-                if not overwrite or temp_file_write_time > process_start_time:
-                    continue
-
-            with mrcfile.new(output_file, overwrite=True) as m:
-                m.set_data(-1.0 * np.ones((10, 10, 10), dtype=np.float32))
-                m.voxel_size = 10.0
-                wrote_temporary = True
-            _claim_output(output_file)
-
+            claimed = _claim_output(output_file, overwrite)
+        except Exception as e:
+            _release_output(output_file, remove=output_file in _claimed_outputs)   # only if we created it
+            failures += 1
+            print(f"{j}/{len(tomogram_list)} (on GPU {gpu}) - {feature} - {os.path.basename(tomogram_path)} - ERROR writing the placeholder: {e}")
+            continue
+        if not claimed:
+            continue
+        try:
             segmented_volume, segmented_volume_apix = segment_tomogram(model, tomogram_path, tta, batch_size, model_apix, input_apix, model_apix_z, use_depth, xy_margin, tile_size, overlap, normalization)
 
             save_mrc(segmented_volume, output_file, data_format, segmented_volume_apix)
@@ -310,12 +330,7 @@ def _segment_tomograms(tomogram_list, model_path, feature, output_dir, gpu, batc
             per_tomo = f"{avg_secs // 60:02d}:{avg_secs % 60:02d}"
             print(f"{j}/{len(tomogram_list)} (on GPU {gpu}) - {feature} - {os.path.basename(tomogram_path)} - etc {eta} ({per_tomo} per tomo)")
         except Exception as e:
-            if wrote_temporary:
-                _release_output(output_file)
-                try:
-                    remove_volume(output_file)
-                except OSError:
-                    pass
+            _release_output(output_file, remove=True)
             failures += 1
             print(f"{j}/{len(tomogram_list)} (on GPU {gpu}) - {feature} - {os.path.basename(tomogram_path)} - ERROR: {e}")
     return failures
@@ -462,6 +477,11 @@ def dispatch_segment(feature, data_directory, output_directory, tta=1, batch_siz
         # each worker drops its own claim files (_drop_claimed_outputs); the small files left in
         # this directory by sibling jobs on other nodes are tomograms they are still segmenting.
         return
+
+    outputs = [os.path.join(output_directory, f"{os.path.splitext(os.path.basename(t))[0]}__{feature}{volume_ext(data_format)}") for t in tomograms]
+    unfinished = [o for o in outputs if os.path.exists(o) and is_placeholder(o)]
+    if unfinished:
+        print('\033[93m' + f"{len(unfinished)} tomogram(s) are claimed but not segmented - another job is still working on them, or a cancelled job left the claim (delete it to redo):\n  " + "\n  ".join(os.path.basename(o) for o in unfinished) + '\033[0m')
 
     if any(p.exitcode != 0 for p in processes):
         print(f'\033[91mSegmentation finished, but some tomograms failed (see the errors above); their outputs were removed, so a rerun will retry them.\033[0m')
