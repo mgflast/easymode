@@ -22,11 +22,11 @@ _claimed_outputs = set()    # claim files THIS process wrote and has not yet ove
 
 def _claim_output(path, overwrite=False):
     """Write the placeholder that marks a tomogram as taken. Without overwrite it is created
-    exclusively (O_EXCL for a .mrc file, mkdir for a .zarr store), so of two jobs that reach the
-    same tomogram at once only one gets it."""
+    exclusively (mkdir for a directory .zarr store, O_EXCL for a file: .mrc or a zip .zarr), so of
+    two jobs that reach the same tomogram at once only one gets it."""
     if not overwrite:
         try:
-            if path.endswith('.zarr'):
+            if path.endswith('.zarr') and mrcfile.default_store() == 'dir':
                 os.mkdir(path)
             else:
                 open(path, 'xb').close()

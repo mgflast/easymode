@@ -1,9 +1,10 @@
-"""Volume files on disk: .mrc files and .zarr stores (directories), both read and written through zarrfile.
+"""Volume files on disk: .mrc files and .zarr stores, both read and written through zarrfile. A .zarr
+store is a single zip file, or a directory when the environment variable ZARRFILE_STORE is 'dir'.
 
 Segmentation formats (--format), the same as in Ais:
   'mrc8'    .mrc, int8 values 0-127 (MRC mode 0). The default.
   'mrc32'   .mrc, float32 values 0.0-1.0.
-  'zarr8'   .zarr store (OME-Zarr directory), int8 values 0-127.
+  'zarr8'   .zarr store (OME-Zarr), int8 values 0-127.
   'zarr32'  .zarr store, float32 values 0.0-1.0.
 """
 import os
@@ -55,7 +56,7 @@ def is_placeholder(path):
     """A claim file written while a tomogram is being segmented, not a segmentation. A .mrc by its
     size; a .zarr store by its shape, because zarr skips all-zero chunks, so an empty but real
     segmentation can be smaller than a placeholder. A store whose header cannot be read is unfinished."""
-    if os.path.isdir(path):
+    if path.endswith('.zarr') or os.path.isdir(path):
         import zarrfile
         try:
             with zarrfile.open(path, header_only=True) as m:
