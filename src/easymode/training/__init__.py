@@ -26,7 +26,10 @@ def run(method, sample_only=False, train_only=False,
     do_train  = train_only  or not sample_only
 
     if do_sample:
-        from easymode.training.sampler import Sampler
+        from easymode.training.sampler import Sampler, EXTERNAL_MODES
+        if method in EXTERNAL_MODES:
+            raise SystemExit(f"method {method!r}: boxes are written outside easymode "
+                             f"(training/isonet2/extract_targets.py); run with --train-only.")
         Sampler(mode=method,
                 samples_per_dataset=samples_per_dataset,
                 box_size=box_size,

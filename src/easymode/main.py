@@ -143,6 +143,7 @@ def main():
     denoise.add_argument('--batch', type=int, default=1, help='Batch size (default 1). Volumes are processed in batches of 128x128x128 shaped tiles.')
     denoise.add_argument('--iter', type=int, default=1, help="Number of denoising iterations (default 1). Increasing may help contrast but beware of artifacts.")
     denoise.add_argument('--gpu', type=str, default=None, help="Comma-separated list of GPU ids to use (default '0').")
+    denoise.add_argument('--weights', type=str, default=None, help="Path to a local denoiser .h5 instead of the published one for --method. A <stem>.json sidecar next to it may set 'normalization' (e.g. global_mad); without one the legacy whole-volume mean/std is used.")
 
     select_tilts = subparsers.add_parser('select_tilts', help='Automatic marking of tilt images to be excluded from tomogram reconstruction')
     select_tilts.add_argument('--tiltstack', type=str, required=False, default="warp_tiltseries/tiltstack", help="Directory containing tilt stacks OR path to a single tilt stack OR glob pattern for multiple tilt stack files.")
@@ -165,7 +166,7 @@ def main():
     if dev:
         denoise_train = subparsers.add_parser('denoise_train',
             description='Sample subtomograms and train a denoiser. Two stages: (1) walk datasets/ and write matched (x, y) box pairs to training/{method}/volumes_*/; (2) fit the n2n UNet on those boxes. The method picks which flavour pair to sample (n2n: even/odd; ddw: raw/ddw-corrected; iso: raw/isonet2-corrected).')
-        denoise_train.add_argument('--method', type=str, choices=['n2n', 'ddw', 'iso'], required=True,
+        denoise_train.add_argument('--method', type=str, choices=['n2n', 'ddw', 'iso', 'iso2'], required=True,
                                    help="Which (x, y) flavour pair to train on. 'n2n': (even, odd) -- classic noise2noise on half-map pairs. 'ddw': (raw, ddw) -- distillation from the per-dataset DDW2 teachers (requires volumes_ddw/). 'iso': (raw, isonet2-corrected) -- distillation from the per-dataset IsoNet2 teachers in training/isonet2/per_dataset/*/corrected/; gated by training/isonet2/qa_decisions.json if present, otherwise ALL corrected tomograms are sampled.")
         denoise_train.add_argument('--sample-only', action='store_true', help="Run only the sampling stage (write boxes to training/{method}/volumes_*/) and exit.")
         denoise_train.add_argument('--train-only',  action='store_true', help="Run only the training stage; assumes boxes already exist on disk.")
@@ -259,7 +260,8 @@ def main():
                      batch_size=args.batch,
                      overwrite=args.overwrite,
                      iter=args.iter,
-                     gpus=args.gpu)
+                     gpus=args.gpu,
+                     weights=args.weights)
     elif args.command == 'select_tilts':
             print("\033[38;5;208mthis network is experimental and probably not yet suited for general use.\033[0m")
             import easymode.tiltfilter.inference as tiltfilter

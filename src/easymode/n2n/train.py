@@ -9,6 +9,10 @@ Modes are defined in `easymode.training.sampler.MODES`. The deployed pairs are:
 
   mode='n2n'  -> (x=even, y=odd)     classic noise2noise on half-map pairs
   mode='ddw'  -> (x=raw,  y=ddw)     distillation from the per-dataset DDW2 teachers
+  mode='iso2' -> (x=raw,  y=isonet2) second-generation IsoNet2 distillation; boxes are written by
+                 training/isonet2/extract_targets.py already normalized by the global_mad statistic of
+                 the full raw tomogram, so they are NOT re-normalized per box, and the trained weights
+                 get a sidecar json with "normalization": "global_mad" so inference does the same.
 
 Both produce weights with the same architecture (easymode.n2n.model.UNet) but on
 different supervision, so any tomogram-shaped weights file is loadable by the
@@ -20,6 +24,11 @@ import numpy as np
 import tensorflow as tf
 from easymode.segmentation.augmentations import *  # noqa: F401,F403 -- np/random shim used below
 from easymode.training.sampler import ROOT, MODES
+from easymode.segmentation.normalization import NORM_GLOBAL_MAD
+
+# modes whose stored boxes are already normalized with one statistic per tomogram -> no per-box rescaling,
+# and the normalization tag written next to the weights
+PRENORMALIZED = {"iso2": NORM_GLOBAL_MAD}
 from easymode.core.h5weights import BestWeightsCheckpoint
 
 
@@ -45,6 +54,20 @@ class N2NDataloader:
         # filenames are md5 hashes from the sampler -- just list them, no integer parse
         self.indices = sorted(os.path.splitext(os.path.basename(f))[0]
                               for f in glob.glob(f"{self._dir}/x/*.mrc"))
+        self.prenormalized = mode in PRENORMALIZED
+
+    def crop(self, x, y):
+        """Stored boxes may be larger than box_size (iso2 stores 128^3): random crop in training,
+        central crop in validation. Same crop for x and y."""
+        n = self.box_size
+        if x.shape == (n, n, n):
+            return x, y
+        if self.validation:
+            o = [(s - n) // 2 for s in x.shape]
+        else:
+            o = [np.random.randint(0, s - n + 1) for s in x.shape]
+        sl = tuple(slice(a, a + n) for a in o)
+        return x[sl], y[sl]
 
     @staticmethod
     def augment(x, y):
@@ -60,7 +83,9 @@ class N2NDataloader:
         return x, y
 
     @staticmethod
-    def preprocess(x, y):
+    def preprocess(x, y, prenormalized=False):
+        if prenormalized:   # already in global units of the source tomogram; keep x and y on that common scale
+            return x.astype(np.float32)[..., None], y.astype(np.float32)[..., None]
         x = x.astype(np.float32)
         x -= np.mean(x)
         x /= np.std(x) + 1e-8
@@ -78,10 +103,10 @@ class N2NDataloader:
         while True:
             np.random.shuffle(self.indices)
             for i in self.indices:
-                x, y = self._load(i)
+                x, y = self.crop(*self._load(i))
                 if not self.validation:
                     x, y = self.augment(x, y)
-                x, y = self.preprocess(x, y)
+                x, y = self.preprocess(x, y, self.prenormalized)
                 if (not self.validation) and self.mode in self.SYMMETRIC and np.random.rand() < 0.5:
                     yield y, x                    # n2n-style swap: target and input are interchangeable
                 else:
@@ -133,6 +158,12 @@ def train_n2n(mode, batch_size=32, box_size=96, epochs=100, lr_start=1e-3, lr_en
     if not ckpt_dir.endswith("/"):
         ckpt_dir += "/"
     os.makedirs(ckpt_dir, exist_ok=True)
+    if mode in PRENORMALIZED:
+        # sidecars next to both checkpoints: inference reads 'normalization' from <stem>.json
+        import json
+        for stem in ("training_loss", "validation_loss"):
+            with open(f"{ckpt_dir}{stem}.json", "w") as f:
+                json.dump({"normalization": PRENORMALIZED[mode], "box_size": box_size, "mode": mode}, f, indent=2)
 
     cb_ckpt_train = BestWeightsCheckpoint(f"{ckpt_dir}training_loss.h5", monitor="loss", verbose=1)
     cb_ckpt_val = BestWeightsCheckpoint(f"{ckpt_dir}validation_loss.h5", monitor="val_loss", verbose=1)

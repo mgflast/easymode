@@ -4,6 +4,7 @@ import gc
 import zarrfile as mrcfile
 import numpy as np
 from easymode.core.distribution import get_model, load_model
+from easymode.segmentation.normalization import global_stats, NORM_GLOBAL_MAD
 
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
 tf.get_logger().setLevel('ERROR')
@@ -54,7 +55,18 @@ def _denoise_tomogram_instance(volume, model, batch_size):
     return output_volume.astype(np.float32)
 
 
-def denoise_tomogram(model, tomogram_path, tta=1, batch_size=2, iter=1):
+def _normalize(volume, normalization):
+    """global_mad: (v - mean) / (1.4826 * MAD) from the central region of the unpadded volume, the statistic
+    the iso2 training boxes were normalized with. Anything else (no tag = every pre-iso2 denoiser): the legacy
+    whole-volume mean/std, unchanged."""
+    if normalization == NORM_GLOBAL_MAD:
+        c, s = global_stats(volume[16:-16, 16:-16, 16:-16], NORM_GLOBAL_MAD)
+        return (volume - c) / s
+    volume = volume - np.mean(volume)
+    return volume / (np.std(volume) + 1e-6)
+
+
+def denoise_tomogram(model, tomogram_path, tta=1, batch_size=2, iter=1, normalization=None):
     with mrcfile.open(tomogram_path) as m:
         volume = m.data.astype(np.float32)
         volume_apix = float(m.voxel_size.x)
@@ -66,8 +78,7 @@ def denoise_tomogram(model, tomogram_path, tta=1, batch_size=2, iter=1):
     k_yz = [0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1]
 
     for i in range(iter):
-        volume -= np.mean(volume)
-        volume /= np.std(volume) + 1e-6
+        volume = _normalize(volume, normalization)
         denoised_volume = np.zeros_like(volume)
         for j in range(tta):
             tta_vol = volume.copy()
@@ -100,7 +111,7 @@ METHOD_TO_WEIGHTS = {
 }
 
 
-def denoiser_thread(tomogram_list, model_path, output_dir, gpu, batch_size, tta, overwrite, iter):
+def denoiser_thread(tomogram_list, model_path, output_dir, gpu, batch_size, tta, overwrite, iter, normalization=None):
     os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu)
 
     for device in tf.config.list_physical_devices('GPU'):
@@ -111,7 +122,7 @@ def denoiser_thread(tomogram_list, model_path, output_dir, gpu, batch_size, tta,
     print(f'GPU {gpu} - loading model ({model_path}).')
     model = load_model(model_path)
 
-    print(f'GPU {gpu} - starting inference.')
+    print(f'GPU {gpu} - starting inference (input normalization: {normalization or "legacy mean/std"}).')
 
     for j, tomo_path in enumerate(tomogram_list, start=1):
         tomo_name = os.path.splitext(os.path.basename(tomo_path))[0]
@@ -127,7 +138,8 @@ def denoiser_thread(tomogram_list, model_path, output_dir, gpu, batch_size, tta,
                 m.set_data(-1.0 * np.ones((10, 10, 10), dtype=np.float32))
                 wrote_temporary = True
 
-            denoised_volume, volume_apix = denoise_tomogram(model, tomo_path, tta, batch_size, iter=iter)
+            denoised_volume, volume_apix = denoise_tomogram(model, tomo_path, tta, batch_size, iter=iter,
+                                                           normalization=normalization)
             save_mrc(denoised_volume, output_file, data_format='float32', voxel_size=volume_apix)
 
             etc = time.strftime('%H:%M:%S', time.gmtime((time.time() - process_start_time) / j * (len(tomogram_list) - j)))
@@ -138,7 +150,8 @@ def denoiser_thread(tomogram_list, model_path, output_dir, gpu, batch_size, tta,
             print(f"{j}/{len(tomogram_list)} (on GPU {gpu}) - {os.path.basename(output_file)} - ERROR: {e}")
 
 
-def dispatch(input_directory, output_directory, method='n2n', tta=1, batch_size=8, overwrite=False, iter=1, gpus="0"):
+def dispatch(input_directory, output_directory, method='n2n', tta=1, batch_size=8, overwrite=False, iter=1, gpus="0",
+             weights=None):
     if output_directory in (input_directory if isinstance(input_directory, (list, tuple)) else [input_directory]):
         print("Please choose an output directory that is different from the input directory - we dont want to overwrite your original volumes.")
         exit()
@@ -189,7 +202,15 @@ def dispatch(input_directory, output_directory, method='n2n', tta=1, batch_size=
     tomograms = [f for f in sorted(set(tomograms)) if os.path.splitext(f)[-1] in VOLUME_EXTENSIONS]
     print(f'Found {len(tomograms)} tomograms to denoise.')
 
-    model_path = get_model(METHOD_TO_WEIGHTS[method])[0]
+    if weights:
+        import json
+        model_path, sidecar = weights, os.path.splitext(weights)[0] + ".json"
+        metadata = json.load(open(sidecar)) if os.path.exists(sidecar) else {}
+    else:
+        model_path, metadata = get_model(METHOD_TO_WEIGHTS[method])
+    if model_path is None:
+        exit()
+    normalization = (metadata or {}).get("normalization")
 
     os.makedirs(output_directory, exist_ok=True)
 
@@ -197,7 +218,7 @@ def dispatch(input_directory, output_directory, method='n2n', tta=1, batch_size=
 
     processes = []
     for gpu in gpus:
-        p = multiprocessing.Process(target=denoiser_thread, args=(tomograms, model_path, output_directory, gpu, batch_size, tta, overwrite, iter))
+        p = multiprocessing.Process(target=denoiser_thread, args=(tomograms, model_path, output_directory, gpu, batch_size, tta, overwrite, iter, normalization))
         processes.append(p)
         p.start()
         time.sleep(2)

@@ -97,7 +97,16 @@ MODES = {
     # raw full tomogram -> IsoNet2-corrected target (training/isonet2/per_dataset/*/corrected/).
     # No per-tomogram curation here -- every tomogram with both flavours is sampled.
     "iso": ("raw", "iso"),
+
+    # second-generation IsoNet2 distillation. The boxes are NOT written by the Sampler: they come from
+    # training/isonet2/extract_targets.py, which runs each per-dataset teacher on even/odd box pairs and
+    # stores x (raw) and y (teacher) already normalized by the global_mad statistic of the full raw
+    # tomogram (see EXTERNAL_MODES / PRENORMALIZED).
+    "iso2": ("raw", "iso2"),
 }
+
+# modes whose boxes are produced outside the Sampler; `denoise_train` only trains on them
+EXTERNAL_MODES = {"iso2"}
 
 
 def discover_stems(dataset):
