@@ -192,7 +192,7 @@ def train_n2n(mode, batch_size=32, box_size=96, epochs=100, lr_start=1e-3, lr_en
     cb_ckpt_val = BestWeightsCheckpoint(f"{ckpt_dir}validation_loss.h5", monitor="val_loss", verbose=1)
 
     def lr_decay(epoch, _):
-        return float(lr_start + (lr_end - lr_start) * ((epoch - 2) / epochs))
+        return float(lr_start + (lr_end - lr_start) * (epoch / epochs))
     cb_lr = tf.keras.callbacks.LearningRateScheduler(lr_decay, verbose=1)
 
     cb_csv = tf.keras.callbacks.CSVLogger(f"{ckpt_dir}training_log.csv", append=True)
