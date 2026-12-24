@@ -99,27 +99,46 @@ class N2NDataloader:
         y = np.asarray(mrcfile.read(f"{self._dir}/y/{idx}.mrc"))
         return x, y
 
+    def item(self, idx):
+        """One training pair: load, crop, augment (training only), preprocess, optional n2n swap."""
+        x, y = self.crop(*self._load(idx))
+        if not self.validation:
+            x, y = self.augment(x, y)
+        x, y = self.preprocess(x, y, self.prenormalized)
+        if (not self.validation) and self.mode in self.SYMMETRIC and np.random.rand() < 0.5:
+            return y, x                           # n2n-style swap: target and input are interchangeable
+        return x, y
+
     def sample_generator(self):
         while True:
             np.random.shuffle(self.indices)
             for i in self.indices:
-                x, y = self.crop(*self._load(i))
-                if not self.validation:
-                    x, y = self.augment(x, y)
-                x, y = self.preprocess(x, y, self.prenormalized)
-                if (not self.validation) and self.mode in self.SYMMETRIC and np.random.rand() < 0.5:
-                    yield y, x                    # n2n-style swap: target and input are interchangeable
-                else:
-                    yield x, y
+                yield self.item(i)
 
-    def as_dataset(self, batch_size, num_epochs=None):
-        ds = tf.data.Dataset.from_generator(
-            self.sample_generator,
-            output_signature=(
-                tf.TensorSpec(shape=(self.box_size, self.box_size, self.box_size, 1), dtype=tf.float32),
-                tf.TensorSpec(shape=(self.box_size, self.box_size, self.box_size, 1), dtype=tf.float32),
-            ),
-        )
+    def as_dataset(self, batch_size, num_epochs=None, parallel=True):
+        """parallel=True: a shuffled stream of box ids mapped through `item` by several threads at once
+        (reading the box files is most of the work and releases the GIL). parallel=False: the original
+        single-threaded generator."""
+        spec = (self.box_size, self.box_size, self.box_size, 1)
+        if parallel:
+            def load(i):
+                x, y = self.item(i.decode() if isinstance(i, bytes) else str(i))
+                return np.ascontiguousarray(x, np.float32), np.ascontiguousarray(y, np.float32)
+
+            def tf_load(i):
+                x, y = tf.numpy_function(load, [i], (tf.float32, tf.float32))
+                x.set_shape(spec)
+                y.set_shape(spec)
+                return x, y
+            ds = tf.data.Dataset.from_tensor_slices(np.array(self.indices))
+            ds = ds.shuffle(len(self.indices), reshuffle_each_iteration=True).repeat()
+            ds = ds.map(tf_load, num_parallel_calls=tf.data.AUTOTUNE, deterministic=False)
+        else:
+            ds = tf.data.Dataset.from_generator(
+                self.sample_generator,
+                output_signature=(tf.TensorSpec(shape=spec, dtype=tf.float32),
+                                  tf.TensorSpec(shape=spec, dtype=tf.float32)),
+            )
         options = tf.data.Options()
         options.experimental_distribute.auto_shard_policy = tf.data.experimental.AutoShardPolicy.DATA
         options.threading.private_threadpool_size = 32
@@ -131,7 +150,7 @@ class N2NDataloader:
         return ds, len(self.indices) // batch_size
 
 
-def train_n2n(mode, batch_size=32, box_size=96, epochs=100, lr_start=1e-3, lr_end=1e-5, temp=""):
+def train_n2n(mode, batch_size=32, box_size=96, epochs=100, lr_start=1e-3, lr_end=1e-5, temp="", xla=False):
     """Train the n2n-style UNet on the (x, y) pairs produced by the sampler for
     `mode`. Reads from training/{mode}/volumes_*/, writes checkpoints to
     training/{mode}/checkpoints/ (or `temp` if provided)."""
@@ -147,6 +166,10 @@ def train_n2n(mode, batch_size=32, box_size=96, epochs=100, lr_start=1e-3, lr_en
         model = create()
         # build eagerly: built inside fit's trace, the nested variables get duplicate names, which a .h5 cannot hold
         model(tf.zeros((1, box_size, box_size, box_size, 1)))
+        if xla:
+            # as in segmentation training: XLA-compile only the forward (and thereby its backward), wrapped
+            # after the eager build so no variable is created inside the trace
+            model.call = tf.function(model.call, jit_compile=True)
     model.optimizer.learning_rate.assign(lr_start)
 
     train_ds, train_steps = N2NDataloader(mode=mode, batch_size=batch_size, box_size=box_size,

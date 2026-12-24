@@ -15,7 +15,7 @@ def run(method, sample_only=False, train_only=False,
         samples_per_dataset=500, box_size=96, workers=None,
         exclude=(),
         epochs=100, batch_size=32, lr_start=1e-3, lr_end=1e-5,
-        gpus='0,1,2,3'):
+        gpus='0,1,2,3', xla=False):
     """Sample (stage A) then fit (stage B) a denoiser for `method`.
 
     `method` selects the (x, y) flavour pair in sampler.MODES. The two stages
@@ -44,4 +44,5 @@ def run(method, sample_only=False, train_only=False,
                   box_size=box_size,
                   epochs=epochs,
                   lr_start=lr_start,
-                  lr_end=lr_end)
+                  lr_end=lr_end,
+                  xla=xla)

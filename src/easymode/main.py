@@ -179,6 +179,7 @@ def main():
         denoise_train.add_argument('-ls', '--lr_start', type=float, default=1e-3, help="Initial LR. Default kept identical to the calibrated value.")
         denoise_train.add_argument('-le', '--lr_end',   type=float, default=1e-5, help="Final LR. Default kept identical to the calibrated value.")
         denoise_train.add_argument('--gpus', type=str, default='0,1,2,3', help="Comma-separated GPU ids for the training stage (default '0,1,2,3').")
+        denoise_train.add_argument('--xla', action='store_true', help="Compile the network with XLA (as 'easymode train --xla'). The first steps are slow while the graph compiles.")
 
     score = subparsers.add_parser('score', help='Score the tilt-series alignment quality of tomograms (lower = better aligned).')
     score.add_argument("--data", nargs="+", type=str, required=True, help="One or more directories, file paths, glob patterns, or .txt files containing one tomogram path per line. Score the raw 10 A/px reconstructions, not denoised volumes.")
@@ -241,7 +242,8 @@ def main():
                           batch_size=args.batch_size,
                           lr_start=args.lr_start,
                           lr_end=args.lr_end,
-                          gpus=args.gpus)
+                          gpus=args.gpus,
+                          xla=args.xla)
     elif args.command == 'score':
         from easymode.score.inference import dispatch as score_dispatch
         score_dispatch(data=args.data, model=args.model, out=args.out, overwrite=args.overwrite, gpu=args.gpu)
