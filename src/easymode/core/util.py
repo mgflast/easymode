@@ -1,8 +1,8 @@
 import numpy as np
 
 def _fourier_bin_2d(x, b):
-    j, k = x.shape
-    x = x[:j//b*b, :k//b*b]
+    j, k = x.shape[0] // b * b, x.shape[1] // b * b
+    x = x[:j, :k]
 
     F = np.fft.fftshift(np.fft.fft2(x.astype(np.float32), norm='ortho'))
     cj, ck = j//2, k//2
@@ -16,8 +16,8 @@ def _fourier_bin_2d(x, b):
 
 
 def _fourier_bin_3d(x, b):
-    i, j, k = x.shape
-    x = x[:i // b * b, :j // b * b, :k // b * b]
+    i, j, k = (n // b * b for n in x.shape)
+    x = x[:i, :j, :k]
 
     F = np.fft.fftshift(np.fft.fftn(x.astype(np.float32), norm='ortho'))
     ci, cj, ck = i // 2, j // 2, k // 2
