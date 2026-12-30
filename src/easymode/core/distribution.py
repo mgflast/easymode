@@ -177,7 +177,10 @@ def load_model_weights(weights_path):
     base = os.path.basename(weights_path)
     # sidecar wins over the filename: a user model titled e.g. 'my_iso_run' would otherwise be built as the n2n denoiser
     arch_name = (read_local_metadata(os.path.splitext(weights_path)[0] + '.json') or {}).get('arch')
-    if arch_name in ("n2n", "ddw", "iso") or (arch_name is None and ("n2n" in base or "ddw" in base or "iso" in base)):
+    if arch_name == "isonet2-unet-medium":
+        from easymode.n2n.model_isonet2 import create
+        dummy_input = tf.zeros((1, 32, 32, 32, 1))
+    elif arch_name in ("n2n", "ddw", "iso") or (arch_name is None and ("n2n" in base or "ddw" in base or "iso" in base)):
         from easymode.n2n.model import create
         dummy_input = tf.zeros((1, 160, 160, 160, 1))
     elif arch_name == "tilt" or (arch_name is None and "tilt" in base):
@@ -220,7 +223,7 @@ def clear_model_cache(model_title=None):
                     print(f"Removed {p}")
 
 
-ROOT_MODELS = ("n2n_direct", "ddw_direct", "iso_direct", "tilt", "misalignment")
+ROOT_MODELS = ("n2n_direct", "ddw_direct", "iso_direct", "iso_direct_2", "tilt", "misalignment")
 
 
 def download_models(features=(), version=None, everything=False, silent=False):

@@ -96,7 +96,7 @@ def save_mrc(pxd, path, data_format, voxel_size=10.0):
 METHOD_TO_WEIGHTS = {
     'n2n': 'n2n_direct',                          # noise2noise direct-input student (the deployed default)
     'ddw': 'ddw_direct',                          # distilled DeepDeWedge student (new; also fills the wedge)
-    'iso': 'iso_direct',                          # distilled IsoNet2 student (also fills the wedge; not distributed yet -- use --weights)
+    'iso': 'iso_direct_2',                        # IsoNet2 network trained on the whole easymode data collection (also fills the wedge)
 }
 
 
@@ -207,7 +207,8 @@ def dispatch(input_directory, output_directory, method='n2n', tta=1, batch_size=
 
     teacher = {'iso': 'IsoNet2', 'ddw': 'DeepDeWedge'}.get(method)
     if teacher:
-        print(f"if this denoiser was useful in your work, remember to cite the original {teacher} paper, from which the easymode general denoiser was distilled.")
+        origin = 'which the easymode general denoiser is based on' if method == 'iso' else 'from which the easymode general denoiser was distilled'
+        print(f"if this denoiser was useful in your work, remember to cite the original {teacher} paper, {origin}.")
 
 
 

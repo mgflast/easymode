@@ -66,7 +66,7 @@ def main():
     subparsers.add_parser('list', help='List the features for which pretrained general segmentation networks are available.')
 
     download = subparsers.add_parser('download', help='Download models to the local cache, e.g. for use on a machine without internet access.')
-    download.add_argument('features', metavar='FEATURE', nargs='*', type=str, help="Features to download, e.g. 'ribosome membrane' (see 'easymode list'). Also accepts the denoisers: n2n_direct, ddw_direct, iso_direct, tilt.")
+    download.add_argument('features', metavar='FEATURE', nargs='*', type=str, help="Features to download, e.g. 'ribosome membrane' (see 'easymode list'). Also accepts the denoisers: n2n_direct, ddw_direct, iso_direct_2, tilt.")
     download.add_argument('--version', dest='variant', type=str, default=None, help="Which version of the model(s) to download. Default: each feature's default model.")
     download.add_argument('--all', action='store_true', help='Download every version of every model, plus the denoisers.')
 
@@ -137,7 +137,7 @@ def main():
     denoise.add_argument('--data', nargs="+", type=str, required=True, help="One or more directories, file paths, glob patterns, or .txt files containing one tomogram path per line. Examples: 'volumes', 'volumes/035*.mrc volumes/036*.mrc', 'pom/subsets/good.txt'.")
     denoise.add_argument('--output', type=str, required=True, help="Directory to save denoised tomograms to.")
     denoise.add_argument('--method', type=str, choices=['n2n', 'ddw', 'iso'], default='n2n',
-                         help="Denoising method (default 'n2n'). 'n2n' is the classic noise2noise model trained on even/odd half-map pairs. 'ddw' is the distilled DeepDeWedge model that also fills the missing wedge. 'iso' is the distilled IsoNet2 student (also fills the wedge).")
+                         help="Denoising method (default 'n2n'). 'n2n' is the classic noise2noise model trained on even/odd half-map pairs. 'ddw' is the distilled DeepDeWedge model that also fills the missing wedge. 'iso' is an IsoNet2 network trained on the whole easymode data collection (also fills the wedge).")
     denoise.add_argument('--tta', type=int, default=1, help="Test-time augmentation factor (default 1). Higher values increase computation time. Maximum is 16.")
     denoise.add_argument('--overwrite', action='store_true', help='If set, overwrite existing denoised tomograms in the output directory.')
     denoise.add_argument('--batch', type=int, default=1, help='Batch size (default 1). Volumes are processed in batches of 128x128x128 shaped tiles.')
