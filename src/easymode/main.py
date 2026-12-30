@@ -138,7 +138,7 @@ def main():
     denoise.add_argument('--output', type=str, required=True, help="Directory to save denoised tomograms to.")
     denoise.add_argument('--method', type=str, choices=['n2n', 'ddw', 'iso'], default='n2n',
                          help="Denoising method (default 'n2n'). 'n2n' is the classic noise2noise model trained on even/odd half-map pairs. 'ddw' is the distilled DeepDeWedge model that also fills the missing wedge. 'iso' is an IsoNet2 network trained on the whole easymode data collection (also fills the wedge).")
-    denoise.add_argument('--tta', type=int, default=1, help="Test-time augmentation factor (default 1). Higher values increase computation time. Maximum is 16.")
+    denoise.add_argument('--tta', type=int, default=1, help="Test-time augmentation factor (default 1). Higher values increase computation time. Maximum is 8: half turns and flips only, so the tilt axis and missing wedge stay where they are.")
     denoise.add_argument('--overwrite', action='store_true', help='If set, overwrite existing denoised tomograms in the output directory.')
     denoise.add_argument('--batch', type=int, default=1, help='Batch size (default 1). Volumes are processed in batches of 128x128x128 shaped tiles.')
     denoise.add_argument('--iter', type=int, default=1, help="Number of denoising iterations (default 1). Increasing may help contrast but beware of artifacts.")

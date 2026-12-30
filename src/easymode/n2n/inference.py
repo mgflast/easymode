@@ -54,16 +54,23 @@ def _denoise_tomogram_instance(volume, model, batch_size):
     return output_volume.astype(np.float32)
 
 
+TTA_K_XY = [0, 2, 2, 0, 0, 2, 0, 2]
+TTA_K_FX = [0, 1, 0, 1, 0, 0, 1, 1]
+TTA_K_YZ = [0, 1, 0, 1, 1, 1, 0, 0]
+MAX_TTA = len(TTA_K_XY)
+
+
 def denoise_tomogram(model, tomogram_path, tta=1, batch_size=2, iter=1):
     with mrcfile.open(tomogram_path) as m:
         volume = m.data.astype(np.float32)
         volume_apix = float(m.voxel_size.x)
     volume = np.pad(volume, pad_width=16, mode='reflect')
 
-    # Below: all 16 combinations of right angle rotations and flips that respect the anisotropy of the data.
-    k_xy = [0, 2, 2, 0, 1, 3, 0, 1, 2, 3, 0, 1, 2, 3, 1, 3]
-    k_fx = [0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]
-    k_yz = [0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1]
+    # Below: the 8 combinations of half turns and flips that keep the tilt axis and the missing wedge where they are.
+    # Quarter turns in XY would put the wedge along the wrong axis, and the wedge-filling denoisers then lose most of
+    # what they fill in. The first four are the same as before, so --tta 1-4 gives the same output as before.
+    k_xy, k_fx, k_yz = TTA_K_XY, TTA_K_FX, TTA_K_YZ
+    tta = max(1, min(tta, MAX_TTA))
 
     for i in range(iter):
         volume -= np.mean(volume)
@@ -145,6 +152,10 @@ def dispatch(input_directory, output_directory, method='n2n', tta=1, batch_size=
 
     if method not in METHOD_TO_WEIGHTS:
         raise ValueError(f"unknown denoising method {method!r}; available: {sorted(METHOD_TO_WEIGHTS)}")
+
+    if tta > MAX_TTA:
+        print(f"--tta {tta}: the maximum is {MAX_TTA} (half turns and flips only, so the missing wedge stays put); using {MAX_TTA}.")
+        tta = MAX_TTA
 
     if gpus is None:
         gpus = list(range(0, len(tf.config.list_physical_devices('GPU'))))
